@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+python-multipart
+pydantic
+sqlalchemy
+pdfplumber
+python-docx
+spacy
+scikit-learn
+motor
+python-dotenv
+openai

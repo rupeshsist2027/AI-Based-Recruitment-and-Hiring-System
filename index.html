@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Recruitment System</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#4f46e5',
+                        secondary: '#ec4899',
+                        dark: '#1e293b'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .glass { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.3); }
+        .slide-up { animation: slideUp 0.4s ease-out; }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        /* Hide sidebar and nav in print */
+        @media print {
+            .no-print { display: none !important; }
+            .print-full { width: 100% !important; margin: 0 !important; padding: 0 !important; }
+            body { background: white; }
+        }
+    </style>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Axios -->
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <!-- Safe UI mode enabled: Removed external charting library -->
+</head>
+<body class="text-slate-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const API_BASE = 'http://127.0.0.1:8000';
+
+        // SVGs
+        const IconBriefcase = () => <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="7" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>;
+        const IconLayout = () => <svg className="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>;
+        const IconPlus = () => <svg className="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"/></svg>;
+        const IconUpload = () => <svg className="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>;
+        const IconUsers = () => <svg className="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>;
+        const IconPrinter = () => <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>;
+        const IconSparkles = () => <svg className="w-4 h-4 mr-1 text-yellow-500 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>;
+
+        function App() {
+            const [jobs, setJobs] = useState([]);
+            const [candidates, setCandidates] = useState([]);
+            const [activeTab, setActiveTab] = useState('dashboard');
+            
+            const [newJob, setNewJob] = useState({ title: '', description: '', required_skills: '' });
+            const [files, setFiles] = useState([]);
+            const [uploadJobId, setUploadJobId] = useState('');
+            const [uploading, setUploading] = useState(false);
+            
+            const [searchQuery, setSearchQuery] = useState('');
+            const [filterRec, setFilterRec] = useState('All');
+
+            useEffect(() => {
+                fetchJobs();
+            }, []);
+
+            const fetchJobs = async () => {
+                try {
+                    const res = await axios.get(`${API_BASE}/jobs/`);
+                    setJobs(res.data);
+                } catch (err) {
+                    console.error("Error fetching jobs", err);
+                }
+            };
+
+            const fetchCandidates = async (jobId) => {
+                try {
+                    const res = await axios.get(`${API_BASE}/candidates/${jobId}`);
+                    setCandidates(res.data);
+                } catch (err) {
+                    console.error("Error fetching candidates", err);
+                }
+            };
+
+            const handleCreateJob = async (e) => {
+                e.preventDefault();
+                try {
+                    await axios.post(`${API_BASE}/jobs/`, newJob);
+                    setNewJob({ title: '', description: '', required_skills: '' });
+                    fetchJobs();
+                    setActiveTab('jobs');
+                } catch (err) {
+                    alert("Failed to create job.");
+                }
+            };
+
+            const handleUpload = async (e) => {
+                e.preventDefault();
+                if (!uploadJobId || files.length === 0) return;
+                
+                const formData = new FormData();
+                formData.append('job_id', uploadJobId);
+                for (let i = 0; i < files.length; i++) formData.append('files', files[i]);
+
+                setUploading(true);
+                try {
+                    await axios.post(`${API_BASE}/upload-resumes/`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+                    await fetchCandidates(uploadJobId);
+                    setActiveTab('results');
+                    setSearchQuery('');
+                    setFilterRec('All');
+                } catch (err) {
+                    alert('Failed to upload resumes.');
+                } finally {
+                    setUploading(false);
+                    setFiles([]);
+                }
+            };
+
+            const filteredCandidates = useMemo(() => {
+                return candidates.filter(c => {
+                    const matchesSearch = c.name.toLowerCase().includes(searchQuery.toLowerCase()) || c.skills.toLowerCase().includes(searchQuery.toLowerCase());
+                    const matchesRec = filterRec === 'All' ? true : c.recommendation === filterRec;
+                    return matchesSearch && matchesRec;
+                });
+            }, [candidates, searchQuery, filterRec]);
+
+            const chartData = useMemo(() => {
+                return filteredCandidates.slice(0, 10).map(c => ({
+                    name: c.name.split(' ')[0], 
+                    Score: c.match_score
+                }));
+            }, [filteredCandidates]);
+
+            return (
+                <div className="flex h-screen overflow-hidden bg-slate-50">
+                    {/* Sidebar */}
+                    <div className="w-64 bg-dark text-white flex flex-col no-print shadow-2xl z-10 hidden md:flex">
+                        <div className="p-6 flex items-center space-x-3 bg-gradient-to-r from-primary to-secondary">
+                            <IconBriefcase />
+                            <span className="font-extrabold text-lg tracking-wide">RecruitAI</span>
+                        </div>
+                        <nav className="flex-1 px-4 py-8 space-y-3">
+                            <button onClick={()=>setActiveTab('dashboard')} className={`flex items-center w-full px-4 py-3 rounded-xl transition-all ${activeTab==='dashboard'? 'bg-white/10 text-white font-semibold' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><IconLayout /> Dashboard</button>
+                            <button onClick={()=>setActiveTab('create')} className={`flex items-center w-full px-4 py-3 rounded-xl transition-all ${activeTab==='create'? 'bg-white/10 text-white font-semibold' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><IconPlus /> Create Job</button>
+                            <button onClick={()=>setActiveTab('jobs')} className={`flex items-center w-full px-4 py-3 rounded-xl transition-all ${activeTab==='jobs'? 'bg-white/10 text-white font-semibold' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><IconBriefcase /> Saved Jobs</button>
+                            <button onClick={()=>setActiveTab('upload')} className={`flex items-center w-full px-4 py-3 rounded-xl transition-all ${activeTab==='upload'? 'bg-white/10 text-white font-semibold' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><IconUpload /> Upload Resumes</button>
+                            <button onClick={()=>setActiveTab('results')} className={`flex items-center w-full px-4 py-3 rounded-xl transition-all ${activeTab==='results'? 'bg-white/10 text-white font-semibold' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}><IconUsers /> Candidates</button>
+                        </nav>
+                        <div className="p-4 bg-slate-800 text-xs text-slate-400 text-center">AI HR Engine v2.0</div>
+                    </div>
+
+                    {/* Main Content */}
+                    <div className="flex-1 overflow-y-auto print-full relative">
+                        {/* Decorative Background */}
+                        <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-primary/20 rounded-full blur-[120px] pointer-events-none -z-10 no-print"></div>
+                        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-secondary/20 rounded-full blur-[100px] pointer-events-none -z-10 no-print"></div>
+
+                        <div className="p-6 md:p-10 max-w-7xl mx-auto z-10 w-full">
+                            
+                            {/* DASHBOARD TAB */}
+                            {activeTab === 'dashboard' && (
+                                <div className="slide-up">
+                                    <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight mb-8">System Overview</h1>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                        <div className="bg-white p-6 rounded-2xl shadow-xl shadow-primary/5 border border-slate-100 flex items-center justify-between">
+                                            <div><p className="text-sm font-medium text-slate-500">Total Jobs</p><p className="text-4xl font-black text-slate-800 mt-1">{jobs.length}</p></div>
+                                            <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center"><IconBriefcase/></div>
+                                        </div>
+                                        <div className="bg-white p-6 rounded-2xl shadow-xl shadow-secondary/5 border border-slate-100 flex items-center justify-between">
+                                            <div><p className="text-sm font-medium text-slate-500">Processed Resumes</p><p className="text-4xl font-black text-slate-800 mt-1">{jobs.length > 0 ? "..." : "0"}</p></div>
+                                            <div className="w-14 h-14 rounded-full bg-pink-50 text-pink-600 flex items-center justify-center"><IconUsers/></div>
+                                        </div>
+                                        <div onClick={()=>setActiveTab('upload')} className="bg-gradient-to-br from-primary to-secondary p-6 rounded-2xl shadow-xl cursor-pointer hover:shadow-2xl transition transform hover:-translate-y-1 text-white flex flex-col justify-center relative overflow-hidden">
+                                            <div className="absolute top-0 right-0 p-4 opacity-20"><IconUpload/></div>
+                                            <h3 className="text-xl font-bold font-sans">Start Analyzing</h3>
+                                            <p className="opacity-90 mt-1 text-sm">Upload bulk resumes now</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* CREATE JOB TAB */}
+                            {activeTab === 'create' && (
+                                <div className="slide-up max-w-3xl">
+                                    <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight mb-6">Create New Job</h1>
+                                    <form onSubmit={handleCreateJob} className="bg-white p-8 rounded-2xl shadow-xl border border-slate-100 space-y-6">
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">Job Title</label>
+                                            <input type="text" required className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition" value={newJob.title} onChange={e => setNewJob({...newJob, title: e.target.value})} placeholder="e.g. Senior Machine Learning Engineer" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">Required Skills (Comma separated)</label>
+                                            <input type="text" required className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary transition" value={newJob.required_skills} onChange={e => setNewJob({...newJob, required_skills: e.target.value})} placeholder="Python, TensorFlow, AWS, NLP" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">Full Description</label>
+                                            <textarea required rows="5" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary transition" value={newJob.description} onChange={e => setNewJob({...newJob, description: e.target.value})} placeholder="We are looking for a visionary..."></textarea>
+                                        </div>
+                                        <button type="submit" className="w-full bg-slate-900 text-white font-bold text-lg py-4 rounded-xl hover:bg-slate-800 transition shadow-lg hover:shadow-xl">Save Job Description</button>
+                                    </form>
+                                </div>
+                            )}
+
+                            {/* SAVED JOBS TAB */}
+                            {activeTab === 'jobs' && (
+                                <div className="slide-up">
+                                    <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight mb-6">Saved Job Descriptions</h1>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                        {jobs.length === 0 ? <p className="text-slate-500">No jobs saved yet.</p> : jobs.map(j => (
+                                            <div key={j.id} className="bg-white p-6 rounded-2xl shadow-lg border border-slate-100 hover:shadow-xl transition">
+                                                <h3 className="font-bold text-xl text-slate-800 mb-2">{j.title}</h3>
+                                                <div className="flex flex-wrap gap-2 mb-4">
+                                                    {j.required_skills.split(',').slice(0,4).map((s,i)=><span key={i} className="bg-blue-50 text-blue-700 text-xs px-2 py-1 rounded-md font-medium">{s.trim()}</span>)}
+                                                </div>
+                                                <button onClick={()=>{setUploadJobId(j.id); setActiveTab('upload');}} className="text-primary font-semibold text-sm hover:underline">Upload Resumes for this role &rarr;</button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* UPLOAD RESUMES TAB */}
+                            {activeTab === 'upload' && (
+                                <div className="slide-up max-w-3xl border-l-[6px] border-secondary pl-6">
+                                    <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight mb-2">Upload & Analyze Resumes</h1>
+                                    <p className="text-slate-500 mb-8 text-lg">Use AI matching models to immediately rank your uploaded candidates.</p>
+                                    
+                                    <form onSubmit={handleUpload} className="bg-white p-8 rounded-3xl shadow-2xl border border-slate-100 relative overflow-hidden">
+                                        <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl"></div>
+                                        
+                                        <div className="mb-6 relative z-10">
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">Target Job Description</label>
+                                            <select required className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-primary transition" value={uploadJobId} onChange={e => setUploadJobId(e.target.value)}>
+                                                <option value="" disabled>-- Select a Saved Job --</option>
+                                                {jobs.map(j => <option key={j.id} value={j.id}>{j.title}</option>)}
+                                            </select>
+                                        </div>
+
+                                        <div className="mb-8 relative z-10">
+                                            <label className="block text-sm font-semibold text-slate-700 mb-2">Select Candidate Resumes (PDF / DOCX)</label>
+                                            <div className="border-2 border-dashed border-slate-300 bg-slate-50 rounded-2xl p-10 text-center hover:bg-slate-100 hover:border-primary transition group relative">
+                                                <input type="file" multiple accept=".pdf,.docx,.docm" required onChange={e => setFiles(e.target.files)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                                                <div className="text-slate-500 group-hover:text-primary transition flex flex-col items-center">
+                                                    <IconUpload />
+                                                    <span className="mt-4 font-medium text-lg">Drag & Drop Resumes</span>
+                                                    <span className="text-xs text-slate-400 mt-1">{files.length > 0 ? `${files.length} files selected` : "or click to browse local files"}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <button disabled={uploading || !uploadJobId} type="submit" className="w-full relative z-10 bg-gradient-to-r from-primary to-secondary text-white font-bold text-lg py-4 rounded-xl hover:opacity-95 transition shadow-lg hover:shadow-xl disabled:opacity-50 flex justify-center items-center">
+                                            {uploading ? (<span><svg className="animate-spin h-5 w-5 mr-3 text-white inline" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12V8h4V4H4C2 4 0 6 0 8v4h4z"></path></svg> Generating AI Models...</span>) : 'Instantly Analyze & Rank'}
+                                        </button>
+                                    </form>
+                                </div>
+                            )}
+
+                            {/* RESULTS VIEW */}
+                            {activeTab === 'results' && (
+                                <div className="slide-up">
+                                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 no-print">
+                                        <div>
+                                            <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight flex items-center">Candidate AI Rankings</h1>
+                                            <p className="text-slate-500 mt-1 text-sm font-medium">Found {filteredCandidates.length} analyzed profiles for this query.</p>
+                                        </div>
+                                        <div className="flex gap-3 mt-4 md:mt-0">
+                                            <button onClick={()=>window.print()} className="bg-white border border-slate-200 text-slate-600 px-4 py-2 rounded-xl text-sm font-semibold hover:bg-slate-50 transition shadow-sm flex items-center">
+                                                <IconPrinter/> Export PDF Report
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Action Bar */}
+                                    <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mb-8 flex flex-col md:flex-row gap-4 no-print">
+                                        <select className="bg-slate-50 border border-slate-200 text-sm rounded-lg px-4 py-2 focus:ring focus:ring-primary/20 outline-none" onChange={e => { fetchCandidates(e.target.value); setUploadJobId(e.target.value); }} value={uploadJobId}>
+                                            <option value="" disabled>Change Job Context</option>
+                                            {jobs.map(j => <option key={j.id} value={j.id}>{j.title}</option>)}
+                                        </select>
+                                        <input type="text" placeholder="Search Names or Skills..." className="flex-1 bg-slate-50 border border-slate-200 text-sm rounded-lg px-4 py-2 focus:ring focus:ring-primary/20 outline-none" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)}/>
+                                        <select className="bg-slate-50 border border-slate-200 text-sm rounded-lg px-4 py-2 focus:ring focus:ring-primary/20 outline-none" value={filterRec} onChange={e=>setFilterRec(e.target.value)}>
+                                            <option value="All">All Recommendations</option>
+                                            <option value="Select">Only Selected</option>
+                                            <option value="Review">Only Review</option>
+                                            <option value="Reject">Only Rejected</option>
+                                        </select>
+                                    </div>
+
+                                    {/* Analytics Chart */}
+                                    {filteredCandidates.length > 0 && (
+                                        <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 mb-8 h-72 no-print">
+                                            <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-4">Top Candidates Match Trajectory</h3>
+                                            <div className="flex h-full items-end gap-2 mt-4 pt-4 border-t border-slate-100">
+                                                {chartData.map((d, i) => (
+                                                    <div key={i} className="flex-1 flex flex-col items-center group relative">
+                                                        <div className="absolute -top-10 bg-slate-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition whitespace-nowrap z-50">
+                                                            {d.name}: {d.Score}%
+                                                        </div>
+                                                        <div className="w-full bg-indigo-500 rounded-t-sm transition-all duration-500 hover:bg-indigo-400 cursor-pointer" style={{height: `${d.Score}%`}}></div>
+                                                        <div className="text-[10px] text-slate-500 mt-2 truncate w-full text-center">{d.name}</div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Table View */}
+                                    {candidates.length === 0 ? (
+                                        <div className="bg-slate-100 border border-slate-200 rounded-3xl p-16 text-center text-slate-500 font-medium">Please select a job and upload resumes to view intelligence data.</div>
+                                    ) : (
+                                        <div className="space-y-6">
+                                            {filteredCandidates.map((cand, idx) => (
+                                                <div key={cand.id} className="bg-white rounded-3xl shadow-lg border border-slate-100 overflow-hidden break-inside-avoid">
+                                                    {/* Header Card */}
+                                                    <div className="p-6 md:p-8 flex flex-col md:flex-row justify-between items-start md:items-center bg-slate-50/50 border-b border-slate-100">
+                                                        <div className="flex items-center gap-4">
+                                                            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white font-bold text-xl shadow-inner">
+                                                                {cand.name.charAt(0).toUpperCase()}
+                                                            </div>
+                                                            <div>
+                                                                <h2 className="text-xl font-bold text-slate-800">{cand.name}</h2>
+                                                                <p className="text-sm text-slate-500">{cand.email || "No email on record"}</p>
+                                                            </div>
+                                                        </div>
+                                                        <div className="mt-4 md:mt-0 flex gap-4 items-center">
+                                                            <div className="text-right">
+                                                                <p className="text-xs font-bold text-slate-400 uppercase">Match Matrix</p>
+                                                                <p className={`text-3xl font-black ${cand.match_score >= 70 ? 'text-emerald-500' : cand.match_score >= 50 ? 'text-amber-500' : 'text-rose-500'}`}>{cand.match_score}<span className="text-lg">%</span></p>
+                                                            </div>
+                                                            <div className={`px-4 py-2 rounded-xl text-sm font-bold shadow-sm border ${cand.recommendation === 'Select' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : cand.recommendation === 'Review' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
+                                                              {cand.recommendation}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Details Body */}
+                                                    <div className="p-6 md:p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
+                                                        <div>
+                                                            <h4 className="text-sm font-bold text-slate-400 uppercase mb-3 flex items-center"><IconSparkles/> AI Summary Profile</h4>
+                                                            <p className="text-slate-700 text-sm leading-relaxed bg-blue-50/50 p-4 rounded-xl border border-blue-100">{cand.ai_summary || "Candidate scanned successfully."}</p>
+                                                            
+                                                            <h4 className="text-sm font-bold text-slate-400 uppercase mt-6 mb-3">Skill Correlation</h4>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                {cand.skills ? cand.skills.split(',').map((s,i)=><span key={i} className="bg-emerald-50 text-emerald-700 border border-emerald-100 text-xs px-2.5 py-1 rounded font-semibold">{s}</span>) : <span className="text-xs text-slate-400">None detected</span>}
+                                                            </div>
+                                                        </div>
+                                                        
+                                                        <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100">
+                                                            <h4 className="text-sm font-bold text-slate-400 uppercase mb-2">Missing Requisites</h4>
+                                                            <p className="text-rose-600 text-sm font-medium mb-6">
+                                                                {cand.missing_skills ? cand.missing_skills.split(',').join(' • ') : "None. 100% Core coverage."}
+                                                            </p>
+
+                                                            <h4 className="text-sm font-bold text-slate-400 uppercase mb-2">Experience Relevancy</h4>
+                                                            <p className="text-slate-700 text-sm font-semibold mb-6">{cand.experience_match || "Unknown"}</p>
+
+                                                            <h4 className="text-sm font-bold text-slate-400 uppercase mb-2">Education Fragment</h4>
+                                                            <p className="text-slate-600 text-sm line-clamp-2" title={cand.education}>{cand.education || "Not Specified in parse."}</p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
